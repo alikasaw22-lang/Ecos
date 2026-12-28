@@ -1,0 +1,485 @@
+from PIL import Image, ImageDraw
+import os, zipfile, textwrap, json, math, random
+
+root = "/mnt/data/eco_morto_gba_demo"
+os.makedirs(root + "/src", exist_ok=True)
+os.makedirs(root + "/graphics", exist_ok=True)
+os.makedirs(root + "/include", exist_ok=True)
+os.makedirs(root + "/docs", exist_ok=True)
+
+# Limited GBA-friendly palette
+C = {
+    "black": (15, 17, 25, 255),
+    "deep": (25, 29, 40, 255),
+    "wall": (74, 67, 66, 255),
+    "wall_hi": (111, 96, 86, 255),
+    "floor": (103, 82, 67, 255),
+    "floor2": (119, 95, 76, 255),
+    "wood": (75, 49, 42, 255),
+    "wood_hi": (127, 82, 57, 255),
+    "tile": (116, 119, 111, 255),
+    "tile_hi": (161, 159, 140, 255),
+    "green": (55, 76, 62, 255),
+    "green_hi": (91, 113, 80, 255),
+    "blue": (46, 67, 87, 255),
+    "blue_hi": (87, 116, 137, 255),
+    "cream": (193, 174, 139, 255),
+    "paper": (212, 198, 160, 255),
+    "red": (126, 52, 48, 255),
+    "red_hi": (174, 79, 67, 255),
+    "shadow": (36, 32, 35, 255),
+    "skin": (176, 124, 92, 255),
+    "shirt": (73, 83, 99, 255),
+    "pants": (43, 48, 61, 255),
+    "light": (190, 160, 103, 255),
+    "glow": (137, 126, 95, 255),
+}
+
+# 240x160 GBA background, pixel-art top-down house interior
+W,H=240,160
+im=Image.new("RGBA",(W,H),C["black"])
+d=ImageDraw.Draw(im)
+
+# Floor base: worn timber with varied planks
+d.rectangle((8,8,231,151), fill=C["floor"])
+for y in range(10,152,8):
+    d.line((8,y,231,y), fill=C["wood"], width=1)
+    offset = (y//8 % 2)*12
+    for x in range(10+offset,232,24):
+        d.line((x,y+1,x,y+7), fill=C["floor2"], width=1)
+# Room flooring zones
+# Living room
+d.rectangle((10,10,103,78), fill=C["floor2"])
+# Kitchen
+d.rectangle((137,10,229,61), fill=C["tile"])
+for x in range(139,230,8):
+    d.line((x,11,x,60), fill=C["tile_hi"], width=1)
+for y in range(12,62,8):
+    d.line((138,y,229,y), fill=C["tile_hi"], width=1)
+# Parent bedroom
+d.rectangle((10,91,87,149), fill=C["floor"])
+# Marina room
+d.rectangle((96,91,166,149), fill=(88,72,69,255))
+# Hall and bathroom/utility
+d.rectangle((107,64,166,87), fill=C["floor2"])
+d.rectangle((174,70,229,149), fill=(82,75,69,255))
+
+# Rugs
+d.rectangle((23,39,82,69), fill=C["red"])
+d.rectangle((26,42,79,66), outline=C["cream"], width=1)
+for x in range(30,77,8):
+    d.line((x,44,x+3,64), fill=C["red_hi"], width=1)
+
+# Walls with layered outlines
+def wall_box(box):
+    d.rectangle(box, fill=C["wall"])
+    x1,y1,x2,y2=box
+    d.line((x1,y1,x2,y1), fill=C["wall_hi"], width=2)
+    d.line((x1,y1,x1,y2), fill=C["wall_hi"], width=2)
+    d.line((x1,y2,x2,y2), fill=C["deep"], width=2)
+    d.line((x2,y1,x2,y2), fill=C["deep"], width=2)
+
+# Outer walls with door openings
+wall_box((0,0,239,7))
+wall_box((0,0,7,159))
+wall_box((232,0,239,159))
+wall_box((0,152,239,159))
+# Interior dividers deliberately broken at doors
+wall_box((105,8,111,48))
+wall_box((105,56,111,91))
+wall_box((8,82,87,88))
+wall_box((96,82,166,88))
+wall_box((174,8,180,60))
+wall_box((174,68,180,151))
+wall_box((180,62,231,68))
+wall_box((168,91,174,151))
+
+# Doors / thresholds
+for box in [(105,48,111,56),(105,91,111,98),(87,82,96,88),(166,82,174,88),(174,60,180,68),(168,105,174,113)]:
+    d.rectangle(box, fill=C["wood_hi"])
+    d.line((box[0],box[1],box[2],box[1]), fill=C["cream"], width=1)
+
+# Living room furniture: sofa, TV, side table, family photo
+d.rectangle((16,15,58,29), fill=C["wood"])
+d.rectangle((18,17,56,27), fill=C["blue"])
+d.line((20,18,54,18), fill=C["blue_hi"], width=2)
+d.rectangle((70,13,95,25), fill=C["wood"])
+d.rectangle((73,15,92,22), fill=C["black"])
+d.rectangle((75,16,90,21), fill=(66,82,92,255))
+# coffee table and photo
+d.rectangle((34,48,66,58), fill=C["wood"])
+d.rectangle((44,50,54,55), fill=C["paper"])
+d.point((49,52), fill=C["black"])
+# scattered newspaper
+d.polygon([(13,67),(27,65),(30,73),(15,75)], fill=C["paper"])
+d.line((16,68,26,68), fill=C["shadow"], width=1)
+d.line((17,71,25,70), fill=C["shadow"], width=1)
+
+# Kitchen counters and table, four plates + fifth chair
+d.rectangle((143,13,224,23), fill=C["wood"])
+d.rectangle((145,15,222,21), fill=C["cream"])
+d.rectangle((145,30,164,50), fill=C["wood"])
+d.rectangle((148,33,161,47), fill=C["wood_hi"])
+d.rectangle((184,32,216,51), fill=C["wood"])
+for cx,cy in [(190,37),(207,37),(190,47),(207,47)]:
+    d.ellipse((cx-3,cy-2,cx+3,cy+2), fill=C["paper"], outline=C["cream"])
+# fifth place setting, subtly separated
+d.ellipse((218,42,224,48), fill=C["paper"], outline=C["red_hi"])
+# fridge
+d.rectangle((212,13,227,28), fill=C["blue"])
+d.line((214,14,225,14), fill=C["blue_hi"], width=2)
+d.line((224,18,224,24), fill=C["cream"], width=1)
+
+# Parents bedroom bed, wardrobe, notes
+d.rectangle((17,101,61,139), fill=C["wood"])
+d.rectangle((20,104,58,136), fill=C["blue"])
+d.rectangle((22,106,56,116), fill=C["cream"])
+d.rectangle((67,98,82,128), fill=C["wood"])
+d.line((70,101,79,101), fill=C["wood_hi"], width=2)
+# desk and electrical sketch
+d.rectangle((15,143,43,149), fill=C["wood"])
+d.rectangle((20,144,37,148), fill=C["paper"])
+d.line((22,145,34,145), fill=C["blue"], width=1)
+d.line((22,147,32,147), fill=C["red"], width=1)
+
+# Marina bedroom: bed, camera, diary, photos
+d.rectangle((105,101,143,135), fill=C["wood"])
+d.rectangle((108,104,140,132), fill=(82,88,104,255))
+d.rectangle((110,106,124,114), fill=C["cream"])
+d.rectangle((148,98,161,116), fill=C["wood"])
+d.rectangle((150,100,159,107), fill=C["paper"])
+d.rectangle((151,101,158,106), fill=C["blue"])
+# diary on floor
+d.rectangle((149,128,160,140), fill=C["red"])
+d.line((151,130,158,130), fill=C["cream"], width=1)
+# camera
+d.rectangle((100,140,111,147), fill=C["deep"])
+d.rectangle((103,138,108,141), fill=C["deep"])
+d.ellipse((103,141,108,146), fill=C["blue_hi"])
+
+# Hallway details: runner, flickering lamp, framed photo
+d.rectangle((119,68,155,84), fill=C["red"])
+d.rectangle((122,70,152,82), outline=C["cream"], width=1)
+d.rectangle((157,70,164,78), fill=C["wood"])
+d.rectangle((158,71,163,76), fill=C["paper"])
+d.point((160,73), fill=C["black"])
+
+# Utility / garage area: electrical panel and toolbox
+d.rectangle((190,78,220,91), fill=C["wood"])
+d.rectangle((193,80,217,89), fill=C["deep"])
+d.line((195,82,214,82), fill=C["light"], width=1)
+d.line((195,85,211,85), fill=C["green_hi"], width=1)
+d.rectangle((186,111,208,125), fill=C["wood"])
+d.rectangle((189,114,205,122), fill=C["red"])
+d.line((191,116,203,116), fill=C["cream"], width=1)
+# wall clock 03:17
+d.ellipse((188,18,201,31), fill=C["cream"], outline=C["wood"], width=2)
+d.line((194,24,194,20), fill=C["red"], width=1)
+d.line((194,24,198,27), fill=C["red"], width=1)
+
+# Strange shadow at far end of hall: an almost-person silhouette, deliberately subtle
+d.ellipse((139,72,144,76), fill=(28,29,35,255))
+d.polygon([(140,76),(143,76),(146,83),(137,83)], fill=(28,29,35,255))
+# a tiny fifth shadow near living room doorway
+d.ellipse((99,61,102,64), fill=(31,29,34,255))
+d.rectangle((99,64,102,72), fill=(31,29,34,255))
+
+# Ambient dark vignette simulated with dark translucent bands
+overlay = Image.new("RGBA",(W,H),(0,0,0,0))
+od = ImageDraw.Draw(overlay)
+for i in range(4):
+    alpha = 18 + i*8
+    od.rectangle((i*2,i*2,W-1-i*2,H-1-i*2), outline=(5,7,13,alpha), width=2)
+im = Image.alpha_composite(im, overlay)
+im.save(root + "/graphics/house_map.png")
+
+# Character sprite 16x24, 4 directions in 4 frames-ish single idle facing down
+spr=Image.new("RGBA",(16,24),(0,0,0,0))
+sd=ImageDraw.Draw(spr)
+# hair/head
+sd.rectangle((5,1,10,3), fill=(38,31,29,255))
+sd.rectangle((4,3,11,8), fill=C["skin"])
+sd.rectangle((4,3,11,4), fill=(38,31,29,255))
+sd.point((6,6), fill=C["black"]); sd.point((9,6), fill=C["black"])
+# jacket
+sd.rectangle((3,9,12,16), fill=C["shirt"])
+sd.rectangle((6,9,9,16), fill=(112,103,92,255))
+sd.line((4,11,3,15), fill=C["shirt"], width=2)
+sd.line((11,11,12,15), fill=C["shirt"], width=2)
+# legs/shoes
+sd.rectangle((4,17,7,21), fill=C["pants"])
+sd.rectangle((9,17,12,21), fill=C["pants"])
+sd.rectangle((3,21,7,22), fill=C["black"])
+sd.rectangle((9,21,13,22), fill=C["black"])
+spr.save(root + "/graphics/protagonist.png")
+
+# Placeholder GBA asset note
+open(root + "/graphics/ASSET_NOTES.md","w").write("""# Arte da Demo
+
+- `house_map.png`: mapa top-down 240x160, construído em tiles visuais de 8x8, paleta reduzida para estética GBA.
+- `protagonist.png`: sprite provisório 16x24 com transparência.
+- O mapa é um protótipo de cenário para a primeira visita à casa Moreira. A próxima iteração deve separar o cenário em tiles reutilizáveis e camadas de foreground/background para permitir portas, animações e objetos examináveis.
+""")
+
+main_cpp = r'''#include "bn_core.h"
+#include "bn_keypad.h"
+#include "bn_regular_bg_ptr.h"
+#include "bn_sprite_ptr.h"
+#include "bn_sprite_items_protagonist.h"
+#include "bn_regular_bg_items_house_map.h"
+#include "bn_sprite_text_generator.h"
+#include "bn_sprite_items_fixed_8x8_font.h"
+#include "bn_vector.h"
+
+namespace
+{
+    constexpr int SCREEN_LEFT = -120;
+    constexpr int SCREEN_RIGHT = 120;
+    constexpr int SCREEN_TOP = -80;
+    constexpr int SCREEN_BOTTOM = 80;
+
+    // Colisão simples por regiões. Coordenadas em pixels relativos ao centro da tela.
+    bool blocked(int x, int y)
+    {
+        // Limites externos
+        if(x < -108 || x > 108 || y < -68 || y > 68)
+        {
+            return true;
+        }
+
+        // Paredes verticais e horizontais, com aberturas para portas.
+        if(x >= -15 && x <= -9 && y >= -72 && y < -32) return true;
+        if(x >= -15 && x <= -9 && y > -24 && y < 11) return true;
+        if(y >= 2 && y <= 8 && x >= -112 && x < -33) return true;
+        if(y >= 2 && y <= 8 && x > -24 && x < 46) return true;
+        if(x >= 54 && x <= 60 && y >= -72 && y < -20) return true;
+        if(x >= 54 && x <= 60 && y > -12 && y < 72) return true;
+        if(y >= -18 && y <= -12 && x >= 60 && x < 112) return true;
+        if(x >= 48 && x <= 54 && y > 11 && y < 72) return true;
+
+        return false;
+    }
+
+    struct clue
+    {
+        int x;
+        int y;
+        const char* title;
+        const char* line1;
+        const char* line2;
+    };
+
+    constexpr clue CLUES[] = {
+        {-72, -25, "FOTOGRAFIA", "Ha cinco pessoas na foto.", "A familia sempre teve quatro."},
+        { 83, -38, "A MESA", "Quatro pratos usados...", "e um quinto lugar preparado."},
+        {-71,  52, "ANOTACAO", "Circuito sem alimentacao.", "Roberto escreveu: 03h17."},
+        { 18,  30, "DIARIO", "Marina: 'ele imita meu pai'.", "A letra treme no fim."},
+        { 25,  -3, "CORREDOR", "O ar aqui parece mais frio.", "Ha marcas no papel de parede."},
+        { 77,  19, "QUADRO ELETRICO", "Um fio segue para dentro", "de uma parede sem conduites."}
+    };
+
+    bn::sprite_text_generator text_generator(bn::sprite_items::fixed_8x8_font);
+    bn::vector<bn::sprite_ptr, 32> text_sprites;
+
+    void show_text(const char* a, const char* b, const char* c)
+    {
+        text_sprites.clear();
+        text_generator.generate(-112, 51, a, text_sprites);
+        text_generator.generate(-112, 61, b, text_sprites);
+        text_generator.generate(-112, 71, c, text_sprites);
+    }
+}
+
+int main()
+{
+    bn::core::init();
+
+    bn::regular_bg_ptr house = bn::regular_bg_items::house_map.create_bg(0, 0);
+    bn::sprite_ptr player = bn::sprite_items::protagonist.create_sprite(-90, -48);
+    player.set_z_order(-10);
+
+    int px = -90;
+    int py = -48;
+    int facing_x = 0;
+    int facing_y = 1;
+    int discovered = 0;
+    bool showing_clue = false;
+
+    show_text("SANTA AUGUSTA - 17/08/2004", "A casa dos Moreira esta quieta.", "A: investigar   START: fechar");
+
+    while(true)
+    {
+        int dx = 0;
+        int dy = 0;
+        if(bn::keypad::left_held())  { dx -= 1; facing_x = -1; facing_y = 0; }
+        if(bn::keypad::right_held()) { dx += 1; facing_x = 1; facing_y = 0; }
+        if(bn::keypad::up_held())    { dy -= 1; facing_x = 0; facing_y = -1; }
+        if(bn::keypad::down_held())  { dy += 1; facing_x = 0; facing_y = 1; }
+
+        int speed = bn::keypad::b_held() ? 2 : 1;
+        int nx = px + dx * speed;
+        int ny = py + dy * speed;
+
+        if(! blocked(nx, py)) px = nx;
+        if(! blocked(px, ny)) py = ny;
+        player.set_position(px, py);
+
+        if(bn::keypad::a_pressed())
+        {
+            bool found = false;
+            for(const clue& item : CLUES)
+            {
+                int ox = item.x - px;
+                int oy = item.y - py;
+                if(ox * ox + oy * oy < 24 * 24)
+                {
+                    show_text(item.title, item.line1, item.line2);
+                    showing_clue = true;
+                    found = true;
+                    break;
+                }
+            }
+
+            if(! found)
+            {
+                show_text("SEM RESPOSTA", "O silencio da casa parece", "estar esperando alguma coisa.");
+                showing_clue = true;
+            }
+        }
+
+        if(bn::keypad::start_pressed() && showing_clue)
+        {
+            text_sprites.clear();
+            showing_clue = false;
+        }
+
+        bn::core::update();
+    }
+}
+'''
+open(root + "/src/main.cpp","w").write(main_cpp)
+
+readme = """# ECO MORTO — Demo GBA / Capítulo 01
+
+**Capítulo:** A Família do Silêncio  
+**Build alvo:** Game Boy Advance (240×160, 15-bit color)  
+**Engine/framework:** Butano (C++ para GBA)  
+**Status:** protótipo jogável inicial — exploração da casa Moreira.
+
+## O que já está nesta Demo
+
+- Cenário top-down da casa dos Moreira em 240×160.
+- Sprite provisório do protagonista.
+- Movimento em quatro direções.
+- Colisão básica com paredes e divisórias.
+- Seis pontos de investigação com textos narrativos.
+- Botão B para andar mais rápido.
+- Botão A para investigar.
+- START para fechar a observação atual.
+
+## Controles
+
+| Botão | Ação |
+|---|---|
+| D-pad | Mover |
+| A | Investigar objeto / ponto próximo |
+| B | Caminhar mais rápido |
+| START | Fechar texto da pista |
+
+## Estrutura
+
+```text
+eco_morto_gba_demo/
+├── graphics/
+│   ├── house_map.png
+│   ├── protagonist.png
+│   └── ASSET_NOTES.md
+├── include/
+├── src/
+│   └── main.cpp
+├── docs/
+└── README.md
+```
+
+## Dependências
+
+1. devkitPro instalado com `devkitARM`.
+2. Butano instalado em `$DEVKITPRO/butano`.
+3. Make instalado no ambiente devkitPro.
+
+O projeto usa os assets PNG em `graphics/`. O Butano gera os headers `bn_*_items_*.h` durante o build.
+
+## Como compilar
+
+Na raiz do projeto, com Butano disponível:
+
+```bash
+make
+```
+
+O arquivo `.gba` gerado será colocado na raiz (nome definido pelo Makefile/ambiente).
+
+> Este pacote é a base de produção. A configuração exata de build pode variar conforme a versão instalada do Butano e do template do projeto. Se você já tiver um template Butano no repositório, mantenha o `butano.mak` dele e copie `src/` e `graphics/`.
+
+## Próximas etapas recomendadas
+
+1. Separar a casa em tiles reutilizáveis 8×8 e camadas, em vez de uma única imagem de fundo.
+2. Implementar sprites animados e NPCs com rotinas e diálogos ramificados.
+3. Implementar inventário, caderno de evidências e flags de investigação.
+4. Criar transições para porão/Intervalo, sem revelar a entidade cedo demais.
+5. Adicionar áudio ambiente, ruído de TV e eventos sonoros posicionais.
+
+## Direção narrativa
+
+A casa não deve conter interações vazias. Cada objeto investigável precisa revelar algo sobre os Moreira, o histórico da residência ou a presença que está aprendendo a imitar uma família.
+"""
+open(root + "/README.md","w").write(readme)
+
+# Basic Makefile template for Butano projects
+makefile = """# Template mínimo. Se seu template Butano já possui Makefile/butano.mak,
+# prefira manter os arquivos do template e copiar src/ e graphics/.
+NAME := eco_morto_demo
+GAME_TITLE := ECO MORTO
+GAME_CODE := EM01
+MAKER_CODE := 01
+SOURCES := src
+GRAPHICS := graphics
+
+include $(DEVKITPRO)/butano/butano.mak
+"""
+open(root + "/Makefile","w").write(makefile)
+
+gitignore = """*.gba
+*.elf
+*.map
+*.o
+*.d
+build/
+.DS_Store
+"""
+open(root + "/.gitignore","w").write(gitignore)
+
+# simple map sketch
+mapdoc = """# Planta funcional do protótipo
+
+- Noroeste: sala de estar — fotografia com quinta pessoa e VHS.
+- Nordeste: cozinha — mesa com quinto lugar, relógio parado.
+- Centro: corredor — sensação de frio e marcas no papel de parede.
+- Sudoeste: quarto dos pais — anotação elétrica de Roberto.
+- Centro-sul: quarto de Marina — diário e câmera.
+- Leste: área de serviço/garagem — quadro elétrico anômalo.
+
+A imagem é um primeiro layout de exploração. Na próxima versão, a casa será modularizada em tiles 8×8 e receberá colisão por tile, objetos animados e eventos contextuais.
+"""
+open(root + "/docs/planta_casa.md","w").write(mapdoc)
+
+zip_path="/mnt/data/eco_morto_gba_demo.zip"
+with zipfile.ZipFile(zip_path,"w",zipfile.ZIP_DEFLATED) as z:
+    for base,dirs,files in os.walk(root):
+        for fn in files:
+            p=os.path.join(base,fn)
+            z.write(p,os.path.relpath(p,root))
+
+print("Projeto criado:", zip_path)
+print("Arquivos:", sum(len(fs) for _,_,fs in os.walk(root)))
+print("Mapa:", root + "/graphics/house_map.png")
