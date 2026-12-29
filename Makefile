@@ -1,10 +1,48 @@
-# Template mínimo. Se seu template Butano já possui Makefile/butano.mak,
-# prefira manter os arquivos do template e copiar src/ e graphics/.
-NAME := eco_morto_demo
-GAME_TITLE := ECO MORTO
-GAME_CODE := EM01
-MAKER_CODE := 01
-SOURCES := src
-GRAPHICS := graphics
 
-include $(DEVKITPRO)/butano/butano.mak
+#---------------------------------------------------------------------------------------------------------------------
+# ECO MORTO - Game Boy Advance
+# Capitulo 01: A Familia do Silencio
+#---------------------------------------------------------------------------------------------------------------------
+
+TARGET          :=  $(notdir $(CURDIR))
+BUILD           :=  build
+LIBBUTANO       :=  ../butano
+PYTHON          :=  python3
+
+SOURCES         :=  src
+INCLUDES        :=  include
+DATA            :=
+GRAPHICS        :=  graphics
+AUDIO           :=  audio
+AUDIOBACKEND    :=  maxmod
+AUDIOTOOL       :=
+DMGAUDIO        :=  dmg_audio
+DMGAUDIOBACKEND :=  default
+
+ROMTITLE        :=  ECO MORTO
+ROMCODE         :=  ECOM
+
+USERFLAGS       :=
+USERCXXFLAGS    :=
+USERASFLAGS     :=
+USERLDFLAGS     :=
+USERLIBDIRS     :=
+USERLIBS        :=
+DEFAULTLIBS     :=
+STACKTRACE      :=
+USERBUILD       :=
+EXTTOOL         :=
+
+#---------------------------------------------------------------------------------------------------------------------
+# Export absolute Butano path
+#---------------------------------------------------------------------------------------------------------------------
+
+ifndef LIBBUTANOABS
+    export LIBBUTANOABS := $(realpath $(LIBBUTANO))
+endif
+
+#---------------------------------------------------------------------------------------------------------------------
+# Include Butano main makefile
+#---------------------------------------------------------------------------------------------------------------------
+
+include $(LIBBUTANOABS)/butano.mak
